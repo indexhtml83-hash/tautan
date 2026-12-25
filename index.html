@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Kamera Interaktif</title>
+<style>
+:root{--bg:#0a0b0d;--panel:#121418;--line:#23272e;--text:#e8eaed;--mute:#868d98;--accent:#c6f24e;--warn:#ffb547;--bad:#ff5d5d}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left))}
+.wrap{max-width:1800px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+h1{font-size:16px;font-weight:600;letter-spacing:.02em}
+h2{font-size:11px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.12em;margin-bottom:10px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:14px;align-items:start}
+.col{display:flex;flex-direction:column;gap:14px;min-width:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+button,input{font:inherit;color:inherit}
+button{background:#1a1d23;border:1px solid var(--line);border-radius:10px;padding:9px 14px;cursor:pointer;min-height:40px}
+button:hover:not(:disabled){border-color:#444b56}
+button:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.primary{background:var(--accent);border-color:var(--accent);color:#0a0b0d;font-weight:600}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pill{border:1px solid var(--line);border-radius:99px;padding:3px 11px;font-size:12px;color:var(--mute)}
+.pill.on{color:var(--accent);border-color:var(--accent)}
+.pill.warn{color:var(--warn);border-color:var(--warn)}
+.pill.bad{color:var(--bad);border-color:var(--bad)}
+.stage{position:relative;width:100%;max-width:calc(68vh * var(--ar,1.7778));margin:0 auto;aspect-ratio:var(--ar,1.7778);background:#000;border-radius:10px;overflow:hidden}
+.stage video,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.mirror video,.mirror canvas{transform:scaleX(-1)}
+.empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);text-align:center;padding:20px}
+.meter{position:relative;height:8px;background:#1d2026;border-radius:9px;overflow:hidden;margin:6px 0 12px}
+.meter i{display:block;height:100%;width:0;background:var(--accent);transition:width .1s}
+.meter b{position:absolute;top:0;bottom:0;width:2px;background:var(--warn)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.between{display:flex;justify-content:space-between;gap:8px;color:var(--mute);font-size:12px}
+.controls{margin-top:12px}
+#kill{background:transparent;border-color:var(--bad);color:var(--bad);font-weight:600}
+#kill[aria-pressed=true]{background:var(--bad);color:#160404}
+#transcript{min-height:44px;margin:10px 0;padding:10px;border:1px dashed var(--line);border-radius:10px;word-break:break-word}
+.note{font-size:12px;color:var(--mute)}
+input[type=text]{flex:1;min-width:0;background:#0d0f12;border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:16px}
+.chips button{font-size:12px;padding:5px 11px;min-height:34px;border-radius:99px}
+label.allow{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);cursor:pointer}
+label.allow input{width:17px;height:17px;accent-color:var(--accent)}
+label.allow small{margin-left:auto;color:var(--mute);text-align:right}
+#confirm{border-color:var(--warn)}
+#gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+#gallery a{display:block;border:1px solid var(--line);border-radius:8px;overflow:hidden;color:var(--mute);text-decoration:none;font-size:11px;text-align:center}
+#gallery img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#000}
+#log{list-style:none;max-height:320px;overflow:auto;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+#log li{padding:6px 0;border-bottom:1px solid var(--line);word-break:break-word}
+#log span{color:var(--mute);margin-right:6px}
+#log b{color:var(--accent);font-weight:500}
+[hidden]{display:none!important}
+@media (max-width:920px){.layout{grid-template-columns:minmax(0,1fr)}}
+@media (min-width:1600px){.layout{grid-template-columns:minmax(0,1fr) 440px}}
+@media (prefers-reduced-motion:reduce){.meter i{transition:none}}
+/* Safari iPhone & layar sempit */
+html,body{max-width:100%;overflow-x:hidden;overflow-x:clip}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{min-height:100vh;min-height:100dvh;padding-top:0}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(10px + env(safe-area-inset-top)) 0 10px;margin-bottom:4px}
+button{min-height:44px;touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-appearance:none;appearance:none}
+.chips button{min-height:44px}
+.stage{max-width:calc(68vh * var(--ar,1.7778));max-width:calc(68dvh * var(--ar,1.7778))}
+input[type=url],input[type=password],#token{width:100%;min-width:0;background:#0d0f12;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px;-webkit-appearance:none}
+label.allow{min-height:44px}
+label.allow input{flex:none}
+#log{overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+#gallery a{min-width:0}
+@media (max-width:520px){
+  header h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  header>.row{width:100%;gap:6px}
+  header .pill{font-size:11px;padding:2px 7px}
+  #kill{margin-left:auto}
+  .card{padding:12px}
+  #cameraControls{display:grid;grid-template-columns:1fr 1fr}
+  #cameraControls .primary{grid-column:1/-1}
+  #gallery{grid-template-columns:repeat(2,minmax(0,1fr))}
+  label.allow small{font-size:11px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Kamera Interaktif</h1>
+    <div class="row">
+      <span class="pill" id="stCam">Kamera mati</span>
+      <span class="pill" id="stDet">Deteksi siaga</span>
+      <span class="pill" id="stMic">Mikrofon siaga</span>
+      <button id="kill" aria-pressed="false" title="Tombol Esc">Kill-switch</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <main class="col">
+      <section class="card">
+        <div class="stage mirror" id="stage">
+          <video id="video" autoplay muted playsinline webkit-playsinline></video>
+          <canvas id="overlay" aria-hidden="true"></canvas>
+          <div class="empty" id="empty">Kamera belum aktif.<br>Video diproses di perangkat ini dan tidak diunggah.</div>
+        </div>
+        <div class="row controls" id="cameraControls">
+          <button class="primary" id="start">Nyalakan Kamera</button>
+          <button id="stop" disabled>Matikan Kamera</button>
+          <button id="switch" disabled>Ganti Kamera</button>
+          <button id="snap" disabled>Foto</button>
+          <button id="pause">Jeda Deteksi</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Gerakan</h2>
+        <div class="between"><span>Area bergerak: <strong id="level">0%</strong></span><span id="cool">Siap</span></div>
+        <div class="meter"><i id="bar"></i><b id="mark"></b></div>
+        <label for="sens" class="between"><span>Sensitivitas</span><span id="sensVal">60</span></label>
+        <input type="range" id="sens" min="1" max="100" value="60">
+      </section>
+
+      <section class="card">
+        <h2>Galeri snapshot (klik untuk unduh)</h2>
+        <div id="gallery"></div>
+        <p class="note" id="noShot">Belum ada foto. Galeri hilang saat halaman dimuat ulang.</p>
+      </section>
+    </main>
+
+    <aside class="col">
+      <section class="card" id="confirm" hidden>
+        <h2>Konfirmasi</h2>
+        <p><strong id="confirmText"></strong> Ucapkan <strong>"ya"</strong> atau <strong>"batal"</strong>. Batal otomatis dalam 10 detik.</p>
+        <div class="row controls"><button class="primary" id="yes">Ya, lanjutkan</button><button id="no">Batal</button></div>
+      </section>
+
+      <section class="card">
+        <h2>Perintah suara (id-ID)</h2>
+        <p class="note controls" style="margin:0 0 10px">Awali dengan <strong>"veett"</strong>, misalnya "veett foto".</p>
+        <button class="primary" id="listen" style="width:100%">Tekan untuk Bicara</button>
+        <label class="allow"><input type="checkbox" id="voiceReply" checked> Balas dengan suara</label>
+        <div id="transcript" aria-live="polite">Belum ada transkrip.</div>
+        <p class="note" id="voiceNote">Pengenalan suara disediakan browser. Di sebagian browser, audio dikirim ke server vendor, jadi tidak sepenuhnya lokal.</p>
+        <form class="row controls" id="testForm">
+          <input type="text" id="testInput" placeholder="Uji tanpa mikrofon" aria-label="Uji perintah dengan teks">
+          <button>Kirim</button>
+        </form>
+        <div class="row chips controls" id="chips"></div>
+      </section>
+
+      <section class="card">
+        <h2>Local Bridge (kontrol PC)</h2>
+        <input type="url" id="endpoint" value="http://127.0.0.1:8765/event" aria-label="URL endpoint loopback" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <input type="password" id="token" placeholder="Token bridge" aria-label="Token bridge" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" style="margin-top:8px">
+        <div class="row" style="margin-top:8px"><button type="button" id="tokenShow" aria-pressed="false">Tampilkan</button><button type="button" id="tokenCopy">Salin</button><button type="button" id="tokenClear">Hapus</button></div>
+        <p class="note" id="tokenMsg" role="status">Token disimpan di browser ini. Jangan dipakai di perangkat bersama.</p>
+        <label class="allow"><input type="checkbox" id="bridgeOn" autocomplete="off"> Kirim ke PC</label>
+        <label class="allow"><input type="checkbox" id="bridgeMotion" checked> Sertakan event gerak</label>
+        <label class="allow"><input type="checkbox" id="bridgeSync" checked> Sinkronkan status kill-switch</label>
+        <div class="row controls"><button type="button" id="ping">Test Koneksi</button><span class="pill" id="stBridge" role="status">Belum diuji</span></div>
+        <p class="note controls" id="bridgeHint" role="status" hidden></p>
+        <p class="note controls" id="bridgeNote">Hanya loopback, atau alamat https yang sama dengan halaman ini (mode LAN).</p>
+      </section>
+
+      <section class="card">
+        <h2>Allowlist aksi</h2>
+        <div id="allow"></div>
+        <label class="allow"><input type="checkbox" id="needConfirm" checked> Konfirmasi sebelum menghapus</label>
+        <p class="note controls">"stop kontrol" atau tombol Esc selalu mengaktifkan kill-switch. Melepasnya hanya lewat tombol.</p>
+      </section>
+
+      <section class="card">
+        <h2>Log event</h2>
+        <div class="row"><button id="copy">Copy JSON Event</button><span class="note" id="copyMsg" aria-live="polite"></span></div>
+        <ul id="log"></ul>
+        <textarea id="fallbackJson" hidden readonly rows="8" style="width:100%;background:#0d0f12;color:inherit"></textarea>
+      </section>
+    </aside>
+  </div>
+</div>
+<canvas id="work" width="160" height="90" hidden></canvas>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const video = $('video'), overlay = $('overlay'), octx = overlay.getContext('2d');
+const work = $('work'), wctx = work.getContext('2d', { willReadFrequently: true });
+const W = 160, H = 90, CELL = 10, COOLDOWN = 1500, INTERVAL = 90, MAX_LOG = 300, MAX_SHOT = 24;
+
+const state = {
+  stream: null, starting: false, session: 0, devices: [], deviceId: null,
+  paused: false, killed: false, prev: null, raf: 0, lastFrame: 0, lastMotion: 0,
+  showBox: true, quiet: false, recorder: null, pendingConfirm: null, events: [], seq: 0, rec: null, listening: false, confirmTimer: 0
+};
+
+/* ---------- Log & event ---------- */
+function emit(type, detail = {}) {
+  const ev = { id: ++state.seq, timestamp: new Date().toISOString(), type, detail };
+  state.events.push(ev);
+  const list = $('log');
+  const li = document.createElement('li');
+  const t = document.createElement('span'), b = document.createElement('b');
+  t.textContent = new Date(ev.timestamp).toLocaleTimeString('id-ID', { hour12: false });
+  b.textContent = type;
+  li.append(t, b, ' ' + JSON.stringify(detail));
+  list.prepend(li);
+  if (state.events.length > MAX_LOG) { state.events.shift(); list.lastChild.remove(); }
+  // Titik sambung untuk integrasi kontrol PC / MCP
+  window.dispatchEvent(new CustomEvent('camera-ui:event', { detail: ev }));
+}
+
+/* ---------- Status UI ---------- */
+function pill(el, text, cls = '') { el.textContent = text; el.className = 'pill ' + cls; }
+function refresh() {
+  const on = !!state.stream;
+  $('start').disabled = on || state.starting;
+  $('stop').disabled = !on && !state.starting;
+  $('switch').disabled = !on || state.starting || state.devices.length < 2;
+  $('snap').disabled = !on || state.killed;
+  $('pause').disabled = state.killed;
+  $('listen').disabled = state.killed || !Recognition;
+  $('pause').textContent = state.paused ? 'Lanjutkan Deteksi' : 'Jeda Deteksi';
+  $('empty').hidden = on;
+  pill($('stCam'), on ? 'Kamera aktif' : state.starting ? 'Meminta izin' : 'Kamera mati', on ? 'on' : '');
+  if (state.killed) pill($('stDet'), 'Kill-switch aktif', 'bad');
+  else if (state.paused) pill($('stDet'), 'Deteksi dijeda', 'warn');
+  else if (state.quiet) pill($('stDet'), 'Mode fokus', 'warn');
+  else pill($('stDet'), on ? 'Deteksi aktif' : 'Deteksi siaga', on ? 'on' : '');
+  pill($('stMic'), state.listening ? 'Mendengarkan' : 'Mikrofon siaga', state.listening ? 'on' : '');
+  $('listen').textContent = state.listening ? 'Berhenti Mendengarkan' : 'Tekan untuk Bicara';
+}
+
+/* ---------- Kamera ---------- */
+const CAM_ERRORS = {
+  NotAllowedError: 'Izin kamera ditolak. Aktifkan di pengaturan situs, lalu coba lagi.',
+  NotFoundError: 'Kamera tidak ditemukan.',
+  NotReadableError: 'Kamera sedang dipakai aplikasi lain.',
+  OverconstrainedError: 'Kamera yang dipilih tidak tersedia.'
+};
+
+async function startCamera(deviceId, facing = 'user') {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    $('empty').textContent = 'Kamera tidak tersedia. Buka lewat https:// atau http://localhost.';
+    emit('camera:permission', { status: 'unsupported' });
+    return;
+  }
+  releaseCamera();
+  const session = ++state.session;
+  state.starting = true; refresh();
+  const constraints = { width: 640, height: 360, facingMode: facing };
+  if (deviceId) { delete constraints.facingMode; constraints.deviceId = { exact: deviceId }; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: constraints, audio: false });
+    // Pengguna sudah menekan "Matikan" saat izin masih diproses
+    if (session !== state.session) { stream.getTracks().forEach(t => t.stop()); return; }
+    state.stream = stream;
+    const track = stream.getVideoTracks()[0];
+    const settings = track.getSettings();
+    state.deviceId = settings.deviceId;
+    $('stage').classList.toggle('mirror', settings.facingMode !== 'environment');
+    video.srcObject = stream;
+    await video.play().catch(() => {});
+    track.addEventListener('ended', () => { if (state.stream === stream) stopCamera('terputus'); });
+    const all = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+    if (session !== state.session) return;
+    state.devices = all.filter(d => d.kind === 'videoinput');
+    emit('camera:permission', { status: 'granted', label: track.label });
+    startLoop();
+  } catch (err) {
+    if (session !== state.session) return;
+    $('empty').textContent = CAM_ERRORS[err.name] || 'Kamera gagal dinyalakan: ' + err.message;
+    emit('camera:permission', { status: 'error', error: err.name });
+  } finally {
+    if (session === state.session) { state.starting = false; refresh(); }
+  }
+}
+
+function releaseCamera() {
+  state.session++;
+  stopLoop();
+  state.stream?.getTracks().forEach(t => t.stop());
+  state.stream = null; state.starting = false; video.srcObject = null;
+  clearOverlay();
+}
+
+function stopCamera(reason = 'pengguna') {
+  const was = state.stream || state.starting;
+  releaseCamera();
+  $('empty').textContent = 'Kamera dimatikan.';
+  if (was) emit('camera:stopped', { reason });
+  refresh();
+}
+
+async function switchCamera() {
+  if (state.devices.length < 2) return;
+  const i = state.devices.findIndex(d => d.deviceId === state.deviceId);
+  await startCamera(state.devices[(i + 1) % state.devices.length].deviceId);
+}
+
+video.addEventListener('loadedmetadata', fitVideo);
+video.addEventListener('resize', fitVideo);
+function fitVideo() {
+  if (!video.videoWidth) return;
+  $('stage').style.setProperty('--ar', video.videoWidth / video.videoHeight);
+  overlay.width = video.videoWidth; overlay.height = video.videoHeight;
+  state.prev = null;
+}
+
+/* ---------- Deteksi gerak (frame differencing) ---------- */
+function thresholds() {
+  const s = +$('sens').value;
+  return { pixel: Math.round(60 - s * 0.45), area: +(12 - s * 0.115).toFixed(1) };
+}
+
+function startLoop() {
+  stopLoop();
+  if (!state.stream || state.paused || state.killed || document.hidden) return;
+  state.raf = requestAnimationFrame(tick);
+}
+function stopLoop() {
+  cancelAnimationFrame(state.raf);
+  state.raf = 0; state.prev = null;
+  $('bar').style.width = '0'; $('level').textContent = '0%'; $('cool').textContent = 'Siap';
+}
+function clearOverlay() { octx.clearRect(0, 0, overlay.width, overlay.height); }
+
+function tick(now) {
+  state.raf = requestAnimationFrame(tick);
+  if (now - state.lastFrame < INTERVAL || video.readyState < 2) return;
+  state.lastFrame = now;
+
+  wctx.drawImage(video, 0, 0, W, H);
+  const data = wctx.getImageData(0, 0, W, H).data;
+  const gray = new Uint8Array(W * H);
+  for (let i = 0, p = 0; i < gray.length; i++, p += 4)
+    gray[i] = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
+
+  const prev = state.prev;
+  state.prev = gray;
+  if (!prev) return;
+
+  const { pixel, area } = thresholds();
+  const cols = W / CELL, cells = new Uint16Array(cols * (H / CELL));
+  let count = 0;
+  for (let i = 0; i < gray.length; i++) {
+    if (Math.abs(gray[i] - prev[i]) > pixel) {
+      count++;
+      cells[((i / W / CELL) | 0) * cols + (((i % W) / CELL) | 0)]++;
+    }
+  }
+
+  const percent = count / gray.length * 100;
+  clearOverlay();
+  const cw = overlay.width / cols, ch = overlay.height / (H / CELL);
+  let x1 = Infinity, y1 = Infinity, x2 = -1, y2 = -1;
+  cells.forEach((n, i) => {
+    // kotak & heatmap bisa disembunyikan, deteksi tetap berjalan
+    const density = n / (CELL * CELL);
+    if (density < 0.15) return; // abaikan bintik noise
+    const x = i % cols, y = (i / cols) | 0;
+    octx.fillStyle = `rgba(198,242,78,${Math.min(0.35, density * 0.4)})`;
+    if (state.showBox) octx.fillRect(x * cw, y * ch, cw, ch);
+    x1 = Math.min(x1, x); y1 = Math.min(y1, y); x2 = Math.max(x2, x); y2 = Math.max(y2, y);
+  });
+
+  const moving = percent >= area && x2 >= 0;
+  const box = x2 >= 0
+    ? { x: x1 * CELL / W, y: y1 * CELL / H, w: (x2 - x1 + 1) * CELL / W, h: (y2 - y1 + 1) * CELL / H }
+    : null;
+  if (moving && state.showBox) {
+    octx.strokeStyle = '#c6f24e'; octx.lineWidth = 2;
+    octx.strokeRect(box.x * overlay.width, box.y * overlay.height, box.w * overlay.width, box.h * overlay.height);
+  }
+
+  $('bar').style.width = Math.min(100, percent * 4) + '%';
+  $('mark').style.left = Math.min(99, area * 4) + '%';
+  $('level').textContent = percent.toFixed(1) + '%';
+  const left = COOLDOWN - (now - state.lastMotion);
+  $('cool').textContent = left > 0 ? `Cooldown ${(left / 1000).toFixed(1)} dtk` : 'Siap';
+  if (moving && left <= 0 && !state.quiet) {
+    state.lastMotion = now;
+    // Koordinat box 0–1 mengacu ke frame asli (tanpa mirror)
+    emit('camera:motion_detected', { area_percent: +percent.toFixed(1), box });
+  }
+}
+
+/* ---------- Aksi & allowlist ---------- */
+// Allowlist. Frasa harus cocok persis. num: [bawaan, maks] untuk angka opsional.
+// pc: nama event untuk bridge. args: parameter tetap yang divalidasi ulang di server.
+const needBridge = () => $('bridgeOn').checked;
+const pc = (label, name, phrases, extra = {}) =>
+  ({ group: 'PC', label, pc: name, phrases, run: needBridge, fail: 'Kirim ke PC belum aktif', ...extra });
+const app = (verb, name, id, label, names) =>
+  pc(label, name, names.map(n => verb + ' ' + n), { group: 'Aplikasi', args: { app: id } });
+const ui = (label, phrases, run, extra = {}) => ({ group: 'Kamera', label, phrases, run, fail: 'kamera belum siap', ...extra });
+
+const ACTIONS = {
+  snapshot: ui('Ambil foto', ['foto', 'screenshot', 'ambil foto', 'jepret'], takeSnapshot, { pc: 'screenshot' }),
+  record: ui('Rekam klip (detik)', ['rekam', 'rekam klip', 'rekam video'], recordClip, { num: [5, 15], fail: 'kamera belum siap, sedang merekam, atau browser tidak mendukung' }),
+  save_photo: ui('Unduh foto terakhir', ['simpan foto', 'unduh foto', 'download foto'], savePhoto, { fail: 'belum ada foto' }),
+  camera_on: ui('Nyalakan kamera', ['nyalakan kamera', 'kamera nyala'], () => { if (!state.stream && !state.starting) startCamera(); }),
+  camera_off: ui('Matikan kamera', ['matikan kamera', 'kamera mati'], () => stopCamera('perintah')),
+  camera_flip: ui('Ganti kamera', ['ganti kamera', 'tukar kamera'], () => !!state.stream && state.devices.length > 1 && !!switchCamera(), { fail: 'tidak ada kamera lain' }),
+  camera_front: ui('Kamera depan', ['kamera depan'], () => !!startCamera(null, 'user')),
+  camera_back: ui('Kamera belakang', ['kamera belakang'], () => !!startCamera(null, 'environment')),
+  box_toggle: ui('Kotak gerak', ['kotak gerak', 'toggle kotak'], () => setBox(!state.showBox)),
+  box_on: ui('Tampilkan kotak', ['tampilkan kotak', 'kotak nyala'], () => setBox(true)),
+  box_off: ui('Sembunyikan kotak', ['sembunyikan kotak', 'kotak mati'], () => setBox(false)),
+  pause: ui('Jeda deteksi', ['jeda', 'pause', 'jeda deteksi'], () => setPaused(true), { group: 'Mode', pc: 'pause' }),
+  resume: ui('Lanjutkan deteksi', ['lanjut', 'resume', 'lanjutkan', 'lanjutkan deteksi'], () => setPaused(false), { group: 'Mode', pc: 'resume' }),
+  quiet_on: ui('Mode fokus', ['mode fokus', 'mode tenang'], () => setQuiet(true), { group: 'Mode' }),
+  quiet_off: ui('Mode normal', ['mode normal'], () => setQuiet(false), { group: 'Mode' }),
+  sens_up: ui('Sensitivitas naik', ['lebih sensitif'], () => changeSens(15), { group: 'Mode' }),
+  sens_down: ui('Sensitivitas turun', ['kurang sensitif'], () => changeSens(-15), { group: 'Mode' }),
+  clear: ui('Bersihkan data', ['bersihkan', 'hapus semua'], clearAll, { group: 'Mode', pc: 'clear' }),
+  media_toggle: pc('Play/pause media', 'media_toggle', ['putar', 'musik', 'play', 'play pause', 'jeda musik', 'pause musik']),
+  media_next: pc('Lagu berikutnya', 'media_next', ['lagu berikutnya', 'lagu selanjutnya', 'next', 'next track']),
+  media_prev: pc('Lagu sebelumnya', 'media_prev', ['lagu sebelumnya', 'previous', 'previous track']),
+  mute: pc('Bisukan', 'mute', ['mute', 'bisukan', 'matikan suara']),
+  unmute: pc('Bunyikan', 'unmute', ['unmute', 'bunyikan', 'nyalakan suara']),
+  volume_up: pc('Volume naik', 'volume_up', ['volume naik', 'naik', 'naikkan volume', 'keraskan'], { num: [1, 10] }),
+  volume_down: pc('Volume turun', 'volume_down', ['volume turun', 'turun', 'turunkan volume', 'kecilkan'], { num: [1, 10] }),
+  app_browser: app('buka', 'app_open', 'browser', 'Buka browser', ['browser', 'peramban']),
+  app_obs: app('buka', 'app_open', 'obs', 'Buka OBS', ['obs', 'o b s']),
+  app_notepad: app('buka', 'app_open', 'notepad', 'Buka Notepad', ['notepad', 'catatan']),
+  app_youtube: app('buka', 'app_open', 'youtube', 'Buka YouTube', ['youtube', 'you tube']),
+  open_youtube: app('open', 'app_open', 'youtube', 'Open YouTube', ['youtube', 'you tube']),
+  focus_browser: app('fokus', 'app_focus', 'browser', 'Fokus browser', ['browser', 'peramban']),
+  focus_obs: app('fokus', 'app_focus', 'obs', 'Fokus OBS', ['obs', 'o b s']),
+  focus_notepad: app('fokus', 'app_focus', 'notepad', 'Fokus Notepad', ['notepad', 'catatan']),
+  scroll_up: pc('Scroll atas', 'scroll', ['scroll atas', 'scroll up', 'gulir atas'], { group: 'Aplikasi', num: [1, 10], args: { direction: 'up' } }),
+  scroll_down: pc('Scroll bawah', 'scroll', ['scroll bawah', 'scroll down', 'gulir bawah'], { group: 'Aplikasi', num: [1, 10], args: { direction: 'down' } }),
+  tab_next: pc('Tab berikutnya', 'tab_next', ['tab berikutnya', 'pindah tab', 'next tab'], { group: 'Aplikasi' }),
+  tab_prev: pc('Tab sebelumnya', 'tab_prev', ['tab sebelumnya', 'previous tab'], { group: 'Aplikasi' }),
+  tab_close: pc('Tutup tab aktif', 'tab_close', ['tutup tab', 'close tab'], { group: 'Aplikasi', confirm: 'Tutup tab yang sedang aktif di PC?' })
+};
+function changeSens(step) { $('sens').value = +$('sens').value + step; showSens(); }
+function setBox(on) { state.showBox = on; if (!on) clearOverlay(); }
+function setQuiet(on) { state.quiet = on; refresh(); }
+
+// Perintah obrolan: hanya menjawab (cek koneksi hanya mengirim ping)
+const INFO = {
+  bantuan: 'bantuan', status: 'status', halo: 'halo', 'siapa kamu': 'siapa', 'jam berapa': 'jam',
+  'tanggal berapa': 'tanggal', 'hari apa': 'tanggal', 'berapa foto': 'jumlah', 'terima kasih': 'makasih',
+  'cek bridge': 'bridge', 'cek koneksi': 'bridge', 'cek pc': 'bridge', 'status bridge': 'bridge'
+};
+const NUMBERS = { satu: 1, dua: 2, tiga: 3, empat: 4, lima: 5, enam: 6, tujuh: 7, delapan: 8, sembilan: 9, sepuluh: 10 };
+
+function matchCommand(command) {
+  const find = phrase => Object.keys(ACTIONS).find(k => ACTIONS[k].phrases.includes(phrase));
+  const exact = find(command);
+  if (exact) return { name: exact, num: ACTIONS[exact].num?.[0] };
+  const m = command.match(/^(.+?)(?: level)? (\d+|satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh)(?: kali| detik)?$/);
+  const name = m && find(m[1]);
+  if (!name || !ACTIONS[name].num) return {};
+  const num = NUMBERS[m[2]] ?? +m[2];
+  return num >= 1 && num <= ACTIONS[name].num[1] ? { name, num } : { name, invalid: true };
+}
+
+function runAction(name, source, confirmed = false, confidence = null, num = ACTIONS[name].num?.[0]) {
+  const action = ACTIONS[name];
+  const block = reason => { emit('action:blocked', { action: name, source, reason }); return false; };
+  if (state.killed) return block('kill-switch');
+  if (!$('allow-' + name).checked) return block('tidak ada di allowlist');
+  const question = name === 'clear' && $('needConfirm').checked ? 'Hapus semua log, foto, dan klip?' : action.confirm;
+  // Jangan minta konfirmasi untuk aksi PC yang pasti gagal
+  if (question && !confirmed && (name === 'clear' || needBridge())) { askConfirm(name, source, num, question); return false; }
+  if (action.run(num) === false) return block(action.fail);
+  const payload = { ...action.args };
+  if (action.num && action.pc) payload.steps = num;
+  if (action.confirm) payload.confirmed = confirmed;
+  emit('action:executed', { action: name, source, confidence, pc: action.pc || null, payload });
+  return true;
+}
+
+function takeSnapshot() {
+  if (!state.stream || video.readyState < 2 || !video.videoWidth) return false;
+  const c = document.createElement('canvas');
+  c.width = video.videoWidth; c.height = video.videoHeight;
+  const x = c.getContext('2d');
+  if ($('stage').classList.contains('mirror')) { x.translate(c.width, 0); x.scale(-1, 1); }
+  x.drawImage(video, 0, 0);
+  const url = c.toDataURL('image/png');
+  const a = document.createElement('a'), img = new Image();
+  a.href = url;
+  a.download = `snapshot-${new Date().toISOString().replace(/[:.]/g, '-')}.png`;
+  img.src = url; img.alt = 'Snapshot';
+  a.append(img, new Date().toLocaleTimeString('id-ID', { hour12: false }));
+  addToGallery(a);
+}
+
+function setPaused(value) {
+  state.paused = value;
+  if (value) { stopLoop(); clearOverlay(); } else startLoop();
+  refresh();
+}
+
+function clearAll() {
+  discardClip(); [...$('gallery').children].forEach(dropItem); $('log').replaceChildren(); $('noShot').hidden = false;
+  state.events = [];
+  $('fallbackJson').hidden = true; $('copyMsg').textContent = '';
+}
+
+function askConfirm(name, source, num, question) {
+  closeConfirm();
+  state.pendingConfirm = { name, num };
+  $('confirmText').textContent = question;
+  $('confirm').hidden = false;
+  $('confirm').scrollIntoView({ block: 'nearest' });
+  state.confirmTimer = setTimeout(() => answerConfirm(false, 'timeout'), 10000);
+  emit('action:confirm_requested', { action: name, source, question });
+}
+function closeConfirm() { clearTimeout(state.confirmTimer); $('confirm').hidden = true; }
+function answerConfirm(yes, source, confidence = null) {
+  if ($('confirm').hidden) return;
+  const { name, num } = state.pendingConfirm;
+  closeConfirm();
+  if (yes) runAction(name, source, true, confidence, num);
+  else emit('action:cancelled', { action: name, source });
+}
+
+/* ---------- Rekam klip & unduh ---------- */
+function recordClip(seconds) {
+  if (!state.stream || state.recorder || !window.MediaRecorder) return false;
+  const mime = ['video/mp4', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+  const chunks = [];
+  let rec;
+  try { rec = new MediaRecorder(state.stream, mime ? { mimeType: mime } : undefined); rec.start(250); }
+  catch { return false; }
+  state.recorder = rec;
+  const timer = setTimeout(() => rec.state !== 'inactive' && rec.stop(), seconds * 1000);
+  rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+  rec.onstop = () => {
+    clearTimeout(timer);
+    if (state.recorder === rec) state.recorder = null;
+    if (rec.discard || !chunks.length) return;
+    const type = rec.mimeType || mime || 'video/webm';
+    const url = URL.createObjectURL(new Blob(chunks, { type }));
+    const a = document.createElement('a'), v = document.createElement('video');
+    a.href = url; a.download = `klip-${Date.now()}.${type.includes('mp4') ? 'mp4' : 'webm'}`;
+    v.src = url; v.muted = true; v.playsInline = true; v.preload = 'metadata';
+    v.style.cssText = 'width:100%;aspect-ratio:16/9;display:block';
+    a.append(v, 'Klip (unduh)');
+    addToGallery(a);
+    emit('camera:clip_saved', { seconds });
+  };
+}
+function discardClip() { if (state.recorder) { state.recorder.discard = true; state.recorder.stop(); state.recorder = null; } }
+function addToGallery(a) {
+  $('gallery').prepend(a);
+  while ($('gallery').children.length > MAX_SHOT) dropItem($('gallery').lastChild);
+  $('noShot').hidden = true;
+}
+function dropItem(a) { if (a.href.startsWith('blob:')) URL.revokeObjectURL(a.href); a.remove(); }
+function savePhoto() {
+  const last = $('gallery').querySelector('a[download$=".png"]');
+  if (!last) return false;
+  last.click();
+}
+
+function setKilled(value, source) {
+  if (state.killed === value) return;
+  state.killed = value;
+  if (value) { closeConfirm(); discardClip(); state.rec?.abort(); stopLoop(); clearOverlay(); }
+  else startLoop();
+  $('kill').setAttribute('aria-pressed', value);
+  $('kill').textContent = value ? 'Lepas Kill-switch' : 'Kill-switch';
+  emit('system:kill_switch', { active: value, source });
+  refresh();
+}
+
+/* ---------- Perintah (suara & teks) ---------- */
+// Variasi ejaan karena pengenal suara bisa menulis "veett" secara berbeda
+const WAKE = /^(?:(?:hai|hey|halo) )?(?:veett|veet|vett|vet)(?: |$)/;
+const FILLERS = new Set(['tolong', 'dong', 'deh', 'sekarang', 'coba']);
+
+function handleCommand(raw, source, confidence) {
+  const text = raw.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/)
+    .filter(w => w && !FILLERS.has(w)).join(' ');
+  $('transcript').textContent = `"${raw.trim()}"`;
+  // Kill-switch diutamakan, boleh berada di dalam kalimat
+  if (/\bstop kontrol\b/.test(text)) {
+    emit('voice:command', { source, transcript: raw, command: 'kill' });
+    setKilled(true, source);
+    return;
+  }
+  // Selain itu harus cocok persis, agar "jangan foto" tidak memotret
+  const pending = !$('confirm').hidden;
+  const woke = WAKE.test(text);
+  const command = text.replace(WAKE, '');
+  const { name, num, invalid } = woke ? matchCommand(command) : {};
+  const detail = { source, transcript: raw, wake_word: woke, command: name || null };
+  if (confidence) detail.confidence = +confidence.toFixed(2);
+  if (pending && (text === 'ya' || text === 'batal')) detail.command = text;
+  const info = woke ? INFO[command] : undefined;
+  if (info) detail.command = info;
+  emit('voice:command', detail);
+  if (info) return answer(info);
+  if (pending && (text === 'ya' || text === 'batal')) return answerConfirm(text === 'ya', source, detail.confidence ?? null);
+  if (invalid) speak(`Angkanya harus 1 sampai ${ACTIONS[name].num[1]}.`);
+  else if (name) runAction(name, source, false, detail.confidence ?? null, num);
+  else {
+    $('transcript').textContent += woke ? ' (tidak dikenali)' : ' (awali dengan "veett")';
+    speak(woke ? 'Perintah tidak dikenali. Coba ucapkan vet bantuan.' : 'Awali perintah dengan vet.');
+  }
+}
+
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const VOICE_ERRORS = {
+  'not-allowed': 'Izin mikrofon ditolak.',
+  'service-not-allowed': 'Layanan suara diblokir. Di Safari, pastikan Siri/Dikte aktif.',
+  'no-speech': 'Tidak terdengar suara. Coba lagi.',
+  'audio-capture': 'Mikrofon tidak ditemukan.',
+  'network': 'Layanan suara butuh koneksi internet.',
+  'language-not-supported': 'Bahasa id-ID tidak didukung perangkat ini.'
+};
+
+function toggleListen() {
+  if (!Recognition || state.killed) return;
+  if (state.rec) { state.rec.abort(); return; }
+  synth?.cancel(); // agar mikrofon tidak mendengar balasan sendiri
+  const rec = new Recognition();
+  rec.lang = 'id-ID'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+  rec.onstart = () => { state.listening = true; $('transcript').textContent = 'Silakan bicara…'; emit('mic:status', { status: 'listening' }); refresh(); };
+  rec.onresult = e => {
+    if (state.rec !== rec || state.killed) return;
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const best = e.results[i][0];
+      if (e.results[i].isFinal) handleCommand(best.transcript, 'voice', best.confidence);
+      else $('transcript').textContent = best.transcript + '…';
+    }
+  };
+  rec.onerror = e => {
+    if (e.error === 'aborted') return;
+    $('transcript').textContent = VOICE_ERRORS[e.error] || 'Kesalahan suara: ' + e.error;
+    emit('mic:status', { status: 'error', error: e.error });
+  };
+  rec.onend = () => {
+    if (state.rec !== rec) return;
+    state.rec = null; state.listening = false;
+    if ($('transcript').textContent === 'Silakan bicara…') $('transcript').textContent = 'Tidak ada perintah.';
+    refresh();
+  };
+  state.rec = rec;
+  try { rec.start(); }
+  catch (err) { state.rec = null; $('transcript').textContent = 'Mikrofon gagal dimulai.'; emit('mic:status', { status: 'error', error: err.name }); }
+}
+
+/* ---------- Balasan suara ---------- */
+const synth = window.speechSynthesis;
+const REPLIES = {
+  snapshot: 'Foto diambil.', pause: 'Deteksi gerak dijeda.', resume: 'Deteksi gerak dilanjutkan.',
+  record: 'Mulai merekam.', save_photo: 'Foto terakhir diunduh.', box_toggle: 'Kotak gerak diubah.',
+  box_on: 'Kotak gerak ditampilkan.', box_off: 'Kotak gerak disembunyikan.',
+  quiet_on: 'Mode fokus. Notifikasi gerak dimatikan.', quiet_off: 'Mode normal.',
+  clear: 'Log dan foto sudah dihapus.', sens_up: 'Sensitivitas dinaikkan.', sens_down: 'Sensitivitas diturunkan.'
+};
+
+function speak(text) {
+  if (!synth || !$('voiceReply').checked || document.hidden || state.listening) return;
+  synth.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'id-ID';
+  const voice = synth.getVoices().find(v => /^(id|in)([-_]|$)/i.test(v.lang));
+  if (voice) u.voice = voice;
+  synth.speak(u);
+}
+
+function answer(what) {
+  const now = new Date();
+  const simple = {
+    bantuan: 'Ada perintah kamera, mode, media, dan aplikasi. Contohnya: vet rekam, vet mode fokus, vet volume naik lima, atau vet buka notepad. Daftar lengkap ada di panel allowlist. Untuk mematikan kontrol, ucapkan stop kontrol.',
+    halo: 'Halo. Ada yang bisa saya bantu?',
+    siapa: 'Saya vet, asisten kamera kamu.',
+    jam: `Sekarang jam ${now.getHours()} lewat ${now.getMinutes()} menit.`,
+    tanggal: now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + '.',
+    jumlah: `Ada ${$('gallery').children.length} foto di galeri.`,
+    makasih: 'Sama-sama.'
+  };
+  if (what === 'bridge') return $('ping').click();
+  if (simple[what]) return speak(simple[what]);
+  const det = state.killed ? 'Kill switch aktif' : state.paused ? 'Deteksi dijeda' : state.stream ? 'Deteksi aktif' : 'Deteksi siaga';
+  speak(`Kamera ${state.stream ? 'aktif' : 'mati'}. ${det}.${state.quiet ? ' Mode fokus.' : ''} Kirim ke PC ${$('bridgeOn').checked ? 'menyala' : 'mati'}.`);
+}
+
+window.addEventListener('camera-ui:event', ({ detail: { type, detail: d } }) => {
+  if (type === 'action:executed') { if (REPLIES[d.action]) speak(REPLIES[d.action]); }
+  else if (type === 'action:blocked') speak('Ditolak. ' + d.reason + '.');
+  else if (type === 'action:confirm_requested') speak(d.question + ' Tekan tombol bicara, lalu ucapkan ya atau batal.');
+  else if (type === 'action:cancelled') speak('Dibatalkan.');
+  else if (type === 'system:kill_switch') speak(d.active ? 'Kill switch aktif.' : 'Kill switch dilepas.');
+  else if (type === 'camera:permission') speak(d.status === 'granted' ? 'Kamera menyala.' : 'Kamera gagal dinyalakan.');
+  else if (type === 'camera:stopped') speak('Kamera dimatikan.');
+  else if (d.name === 'motion_detected' || d.name === 'kill_switch') return; // gerak tidak dibacakan
+  else if (type === 'bridge:sent' && d.name === 'ping') speak('PC terhubung.');
+  else if (type === 'bridge:sent' && !['screenshot', 'pause', 'resume', 'clear'].includes(d.name))
+    speak(d.handled_by === 'dry_run' ? 'Diterima PC, hanya simulasi.' : 'Sudah dijalankan di PC.');
+  else if (type === 'bridge:rejected') speak('PC menolak perintah.');
+  else if (type === 'bridge:error') speak('Gagal menghubungi PC.');
+});
+
+// Safari iPhone baru mengizinkan suara setelah ada sentuhan pengguna
+document.addEventListener('click', () => synth?.speak(new SpeechSynthesisUtterance('')), { once: true, capture: true });
+
+/* ---------- Copy JSON ---------- */
+async function copyEvents() {
+  const json = JSON.stringify({ schema: 'camera-ui.events.v1', exported_at: new Date().toISOString(), events: state.events }, null, 2);
+  const box = $('fallbackJson');
+  try {
+    await navigator.clipboard.writeText(json);
+    box.hidden = true;
+    $('copyMsg').textContent = `${state.events.length} event disalin`;
+  } catch {
+    box.hidden = false; box.value = json; box.select();
+    $('copyMsg').textContent = 'Salin manual dari kotak di bawah';
+  }
+}
+
+/* ---------- Local Bridge ---------- */
+const BRIDGE_TIMEOUT = 2000;
+const pending = new Map(); // AbortController -> nama event
+let bridgeState = '';
+
+function endpointUrl() {
+  try {
+    const u = new URL($('endpoint').value.trim());
+    const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname);
+    const sameOrigin = u.protocol === 'https:' && u.origin === location.origin;
+    return (loopback || sameOrigin) && /^https?:$/.test(u.protocol) && !u.username && !u.password ? u.href : null;
+  } catch { return null; }
+}
+
+const HINTS = {
+  'Token Salah (401)': 'Samakan token di kolom ini dengan VEETT_BRIDGE_TOKEN di server.',
+  'Origin/Host Ditolak (403)': 'Server hidup, tetapi halaman ini tidak diizinkan. Buka lewat http://localhost:8000 atau alamat LAN server, atau tambahkan --origin. Cek juga izin jaringan lokal di browser.',
+  'Kill-Switch Aktif': 'Server menahan semua aksi. Lepas lewat tombol Kill-switch bila sudah aman.',
+  'TLS/Cert Belum Dipercaya': 'Bisa juga server mati. Pastikan server jalan dengan --cert, IP sama dengan di sertifikat, dan di iPhone root CA mkcert sudah diaktifkan di Certificate Trust Settings.',
+  'Server Offline': 'Jalankan bridge_server.py, periksa port 8765, dan firewall (jaringan Private).'
+};
+
+function setBridge(status) {
+  const changed = bridgeState !== status;
+  bridgeState = status;
+  const cls = status === 'Connected' ? 'on' : status === 'Belum diuji' ? '' : status === 'Server Offline' ? 'warn' : 'bad';
+  pill($('stBridge'), status, cls);
+  $('bridgeHint').textContent = HINTS[status] || '';
+  $('bridgeHint').hidden = !HINTS[status];
+  return changed;
+}
+
+// Browser menyembunyikan sebab kegagalan. Probe no-cors (tanpa token) hanya memberi tahu
+// apakah server menjawab: jika ya, berarti ditolak CORS/Origin, bukan offline.
+async function diagnose(url, timedOut) {
+  if (timedOut) return 'Server Offline';
+  try {
+    await fetch(url, { mode: 'no-cors', cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout?.(BRIDGE_TIMEOUT) });
+    return 'Origin/Host Ditolak (403)';
+  } catch {
+    return url.startsWith('https:') ? 'TLS/Cert Belum Dipercaya' : 'Server Offline';
+  }
+}
+
+async function postBridge(body) {
+  const url = endpointUrl();
+  if (!url) {
+    setBridge('URL Ditolak');
+    emit('bridge:error', { name: body.name, reason: 'URL tidak diizinkan' });
+    return;
+  }
+  const ctrl = new AbortController();
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, BRIDGE_TIMEOUT);
+  pending.set(ctrl, body.name);
+  try {
+    const res = await fetch(url, {
+      method: 'POST', body: JSON.stringify(body),
+      headers: { 'Content-Type': 'application/json', ...($('token').value && { 'X-Veett-Token': $('token').value }) },
+      signal: ctrl.signal, cache: 'no-store', credentials: 'omit', redirect: 'error'
+    });
+    const reply = await res.json().catch(() => ({}));
+    const killedThere = !!reply.state?.killed || reply.reason === 'killed';
+    const changed = setBridge(
+      res.status === 401 ? 'Token Salah (401)' : res.status === 403 ? 'Origin/Host Ditolak (403)'
+        : !res.ok ? `Error server (${res.status})` : killedThere ? 'Kill-Switch Aktif' : 'Connected');
+    // Hanya boleh memperketat: server/PC tidak pernah bisa melepas kill di browser
+    if (killedThere && !state.killed && body.name !== 'kill_switch') setKilled(true, 'server');
+    // Event gerak yang gagal hanya dicatat saat status berubah, agar log tidak banjir
+    if (body.name !== 'motion_detected' || changed) {
+      if (!res.ok) emit('bridge:error', { name: body.name, http_status: res.status, reason: reply.reason });
+      else emit(reply.ok ? 'bridge:sent' : 'bridge:rejected', { name: body.name, handled_by: reply.handled_by, reason: reply.reason });
+    }
+    return res.ok && reply.ok === true;
+  } catch (err) {
+    if (ctrl.signal.aborted && !timedOut) return; // dibatalkan oleh kill-switch / toggle
+    const status = await diagnose(url, timedOut);
+    const changed = setBridge(status);
+    if (body.name !== 'motion_detected' || changed)
+      emit('bridge:error', { name: body.name, reason: timedOut ? 'timeout' : status });
+  } finally {
+    clearTimeout(timer);
+    pending.delete(ctrl);
+  }
+}
+
+function abortPending(filter = () => true) {
+  for (const [ctrl, name] of pending) if (filter(name)) ctrl.abort();
+}
+
+const message = (ev, name, source, confidence, payload) =>
+  ({ source, name, confidence, timestamp: ev.timestamp, payload });
+
+window.addEventListener('camera-ui:event', ({ detail: ev }) => {
+  const d = ev.detail;
+  // Kill-switch: batalkan kiriman yang masih berjalan, walau sinkronisasi mati
+  if (ev.type === 'system:kill_switch' && d.active) abortPending(n => n !== 'kill_switch');
+  if (ev.type === 'system:kill_switch') {
+    const kill = message(ev, 'kill_switch', d.source, null, { active: d.active });
+    // Aktifkan: kirim walau sinkronisasi mati, asal bridge pernah dipakai. Lepas: harus aktif keduanya.
+    if (d.active) { if ($('bridgeOn').checked || bridgeUsed) sendKill(kill); }
+    else if ($('bridgeOn').checked && $('bridgeSync').checked) postBridge(kill);
+    return;
+  }
+  if (!$('bridgeOn').checked) return;
+  if (state.killed) {
+    return;
+  } else if (ev.type === 'action:executed' && d.pc) {
+    postBridge(message(ev, d.pc, d.source, d.confidence, d.payload));
+  } else if (ev.type === 'camera:motion_detected' && $('bridgeMotion').checked) {
+    postBridge(message(ev, 'motion_detected', 'camera', null, d));
+  }
+});
+
+let bridgeUsed = false;
+async function sendKill(body) {
+  for (let i = 0; i < 3 && state.killed; i++) {
+    if (await postBridge(body)) return;
+    await new Promise(r => setTimeout(r, 1000));
+  }
+  if (state.killed) speak('Peringatan. Kill switch belum sampai ke PC. Gunakan tombol darurat di PC.');
+}
+
+$('bridgeOn').onchange = e => {
+  if (e.target.checked) bridgeUsed = true;
+  emit('bridge:toggle', { enabled: e.target.checked });
+  if (!e.target.checked) return abortPending();
+  // Hanya meneruskan status "aktif": menyalakan toggle tidak pernah melepas kill-switch di PC
+  const now = { timestamp: new Date().toISOString() };
+  if (state.killed && $('bridgeSync').checked) postBridge(message(now, 'kill_switch', 'bridge', null, { active: true }));
+  if (state.paused) postBridge(message(now, 'pause', 'bridge', null, {}));
+};
+$('endpoint').oninput = () => {
+  // URL berubah: matikan pengiriman sampai dinyalakan lagi
+  $('bridgeOn').checked = false;
+  abortPending();
+  setBridge('Belum diuji');
+};
+$('ping').onclick = () =>
+  postBridge({ source: 'button', name: 'ping', confidence: null, timestamp: new Date().toISOString(), payload: {} });
+const TOKEN_KEY = 'veett.bridgeToken';
+const tokenNote = text => { $('tokenMsg').textContent = text; };
+try { $('token').value = localStorage.getItem(TOKEN_KEY) || ''; }
+catch { tokenNote('Browser ini tidak bisa menyimpan token.'); }
+function showToken(on) {
+  $('token').type = on ? 'text' : 'password';
+  $('tokenShow').textContent = on ? 'Sembunyikan' : 'Tampilkan';
+  $('tokenShow').setAttribute('aria-pressed', on);
+}
+$('token').oninput = () => {
+  const value = $('token').value.trim();
+  $('token').value = value;
+  try {
+    value ? localStorage.setItem(TOKEN_KEY, value) : localStorage.removeItem(TOKEN_KEY);
+    tokenNote(value ? 'Token tersimpan di browser ini.' : 'Token kosong.');
+  } catch { tokenNote('Token tidak bisa disimpan, hanya berlaku sampai halaman dimuat ulang.'); }
+  setBridge('Belum diuji');
+};
+$('tokenShow').onclick = () => showToken($('token').type === 'password');
+$('tokenCopy').onclick = async () => {
+  if (!$('token').value) return tokenNote('Belum ada token.');
+  try { await navigator.clipboard.writeText($('token').value); tokenNote('Token disalin.'); }
+  catch { showToken(true); $('token').select(); tokenNote('Salin manual dari kolom token.'); }
+};
+$('tokenClear').onclick = () => {
+  $('token').value = ''; showToken(false); $('token').oninput();
+  tokenNote('Token dihapus dari browser ini.');
+};
+$('bridgeOn').checked = false;
+const onLan = location.protocol === 'https:' && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
+if (onLan) $('endpoint').value = location.origin + '/event';
+else if (location.protocol === 'https:')
+  $('bridgeNote').textContent += ' Halaman https bisa diblokir saat mengakses http://127.0.0.1 (terutama Safari). Buka lewat http://localhost jika gagal.';
+
+/* ---------- Inisialisasi ---------- */
+const groups = {};
+for (const [key, a] of Object.entries(ACTIONS)) {
+  if (!groups[a.group]) {
+    const d = document.createElement('details'), sum = document.createElement('summary');
+    sum.textContent = a.group; sum.style.cssText = 'cursor:pointer;padding:11px 0';
+    d.append(sum); $('allow').append(d); groups[a.group] = d;
+  }
+  const label = document.createElement('label'); label.className = 'allow';
+  const box = document.createElement('input'); box.type = 'checkbox'; box.id = 'allow-' + key; box.checked = true;
+  const hint = document.createElement('small'); hint.textContent = a.phrases.join(' / ') + (a.num ? ' [angka]' : '');
+  label.append(box, a.label, hint); groups[a.group].append(label);
+}
+for (const phrase of ['veett bantuan', 'veett halo', 'veett jam berapa', 'veett status', 'veett foto', 'veett jeda', 'veett lanjut', 'veett bersihkan', 'veett putar', 'veett volume naik 5', 'veett mode fokus', 'veett rekam', 'veett cek koneksi', 'stop kontrol']) {
+  const b = document.createElement('button'); b.type = 'button'; b.textContent = phrase;
+  b.onclick = () => handleCommand(phrase, 'test');
+  $('chips').append(b);
+}
+
+$('start').onclick = () => startCamera();
+$('stop').onclick = () => stopCamera();
+$('switch').onclick = switchCamera;
+$('snap').onclick = () => runAction('snapshot', 'button');
+$('pause').onclick = () => runAction(state.paused ? 'resume' : 'pause', 'button');
+$('listen').onclick = toggleListen;
+$('kill').onclick = () => setKilled(!state.killed, 'button');
+$('yes').onclick = () => answerConfirm(true, 'button');
+$('no').onclick = () => answerConfirm(false, 'button');
+$('copy').onclick = copyEvents;
+$('testForm').onsubmit = e => {
+  e.preventDefault();
+  const v = $('testInput').value.trim();
+  if (v) handleCommand(v, 'test');
+  $('testInput').value = '';
+};
+function showSens() {
+  const t = thresholds();
+  $('sensVal').textContent = $('sens').value;
+  $('mark').style.left = Math.min(99, t.area * 4) + '%';
+}
+$('sens').oninput = showSens;
+document.addEventListener('keydown', e => { if (e.key === 'Escape') setKilled(true, 'esc'); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    synth?.cancel();
+    state.rec?.abort();
+    if (state.stream || state.starting) {
+      stopCamera('tab disembunyikan');
+      $('empty').textContent = 'Kamera dimatikan karena tab disembunyikan. Tekan Nyalakan Kamera.';
+    }
+  }
+  emit('system:visibility', { hidden: document.hidden });
+});
+window.addEventListener('pagehide', () => { abortPending(); state.rec?.abort(); if (state.stream || state.starting) stopCamera('halaman ditutup'); });
+
+if (!Recognition) {
+  $('transcript').textContent = 'Browser ini tidak mendukung pengenalan suara.';
+  $('voiceNote').textContent = 'Gunakan kolom teks atau tombol di bawah. Fitur kamera tetap berjalan.';
+}
+showSens();
+refresh();
+emit('system:ready', { secure_context: window.isSecureContext, speech_supported: !!Recognition });
+</script>
+</body>
+</html>
